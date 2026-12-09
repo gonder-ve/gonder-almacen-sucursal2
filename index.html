@@ -198,6 +198,13 @@ html,body{height:100%;background:var(--bg);color:var(--text)}
     </div>
 
     <button class="btn btn-outline btn-sm" style="margin-top:4px" onclick="loadSummary()">🔄 Actualizar</button>
+
+    <div class="card" id="push-card">
+      <div class="mod-name">🔔 Notificaciones</div>
+      <div class="mod-meta" id="push-estado">Revisando…</div>
+      <button class="btn btn-primary btn-sm" id="push-btn" style="display:none;margin-top:8px" onclick="pushActivar()">Activar notificaciones en este teléfono</button>
+      <button class="btn btn-outline btn-sm" id="push-test" style="display:none;margin-top:8px" onclick="pushPrueba()">Enviar notificación de prueba</button>
+    </div>
   </div>
 
   <!-- LISTA DE ALBARANES (recepciones o entregas) -->
@@ -348,6 +355,88 @@ function goHome() {
   if (!CONFIG) { goTo('scr-config'); return; }
   goTo('scr-menu');
   loadSummary();
+  if (!pushIniciado) { pushIniciado = true; pushInit(); }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   NOTIFICACIONES PUSH — llegan aunque la app esté cerrada.
+   El Worker revisa Odoo cada 20 min en horario laboral y avisa de
+   recepciones, entregas y listas de conteo nuevas.
+   ═══════════════════════════════════════════════════════════════ */
+let pushIniciado = false;
+
+function pushUI(texto, activar, probar) {
+  document.getElementById('push-estado').textContent = texto;
+  document.getElementById('push-btn').style.display = activar ? '' : 'none';
+  document.getElementById('push-test').style.display = probar ? '' : 'none';
+}
+
+function b64uBytes(s) {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+
+async function pushSuscribir(reg) {
+  const { publicKey } = await apiFetch('/push/key');
+  let sub = await reg.pushManager.getSubscription();
+  /* Si la clave del Worker cambió, la suscripción vieja ya no sirve. */
+  if (sub && sub.options && sub.options.applicationServerKey) {
+    const actual = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (actual !== publicKey) { await sub.unsubscribe(); sub = null; }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(publicKey) });
+  await apiFetch('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+  return sub;
+}
+
+async function pushInit() {
+  const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const instalada = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    pushUI(esIOS && !instalada
+      ? 'En iPhone: toca Compartir → "Agregar a inicio" y abre la app desde ese ícono para poder activar las notificaciones.'
+      : 'Este navegador no admite notificaciones. Usa Chrome.', false, false);
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    pushUI('Las notificaciones están bloqueadas. Actívalas en los ajustes del navegador para esta app.', false, false);
+    return;
+  }
+  if (Notification.permission !== 'granted') {
+    pushUI('Desactivadas: no te llegarán avisos de trabajo nuevo.', true, false);
+    return;
+  }
+  try {
+    await pushSuscribir(await navigator.serviceWorker.ready);
+    pushUI('Activas en este teléfono: L-V 8:00–5:30 pm, sáb 8:00–3:00 pm.', false, true);
+  } catch (e) {
+    pushUI('No se pudieron activar (' + e.message + '). Revisa la conexión y reintenta.', true, false);
+  }
+}
+
+async function pushActivar() {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { pushInit(); return; }
+    pushUI('Activando…', false, false);
+    await pushSuscribir(await navigator.serviceWorker.ready);
+    pushUI('Activas en este teléfono: L-V 8:00–5:30 pm, sáb 8:00–3:00 pm.', false, true);
+    toast('🔔 Notificaciones activadas');
+  } catch (e) {
+    pushUI('No se pudieron activar (' + e.message + '). Revisa la conexión y reintenta.', true, false);
+  }
+}
+
+async function pushPrueba() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) { pushInit(); return; }
+    await apiFetch('/push/test', { method: 'POST', body: { endpoint: sub.endpoint } });
+    toast('Prueba enviada: debe llegar en unos segundos');
+  } catch (e) {
+    toast('No se pudo enviar la prueba: ' + e.message, 'error');
+  }
 }
 
 function saveConfig() {

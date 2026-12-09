@@ -5,7 +5,7 @@
                Network-only para el Worker (API de Odoo/Telegram)
    ============================================================ */
 
-const CACHE = 'gonder-almacen-sucursal2-v6';
+const CACHE = 'gonder-almacen-sucursal2-v7';
 const ASSETS = [
   './index.html',
   './manifest.json',
@@ -71,5 +71,29 @@ self.addEventListener('fetch', evt => {
         return res;
       });
     }).catch(() => caches.match('./index.html'))
+  );
+});
+
+/* ── Notificaciones push (las manda el Worker) ── */
+self.addEventListener('push', evt => {
+  let d = {};
+  try { d = evt.data ? evt.data.json() : {}; } catch (_e) { d = { body: evt.data && evt.data.text() }; }
+  evt.waitUntil(self.registration.showNotification(d.title || 'GONDER Almacén', {
+    body: d.body || 'Hay trabajo nuevo en el almacén.',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    tag: 'gonder-almacen',
+    renotify: true,
+  }));
+});
+
+/* Al tocar la notificación: enfoca la app si está abierta, si no la abre. */
+self.addEventListener('notificationclick', evt => {
+  evt.notification.close();
+  evt.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const c of list) if ('focus' in c) return c.focus();
+      return self.clients.openWindow(self.registration.scope);
+    })
   );
 });
