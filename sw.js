@@ -5,7 +5,7 @@
                Network-only para el Worker (API de Odoo/Telegram)
    ============================================================ */
 
-const CACHE = 'gonder-almacen-sucursal2-v8';
+const CACHE = 'gonder-almacen-sucursal2-v9';
 const ASSETS = [
   './index.html',
   './manifest.json',

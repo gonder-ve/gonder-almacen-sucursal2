@@ -389,6 +389,13 @@ async function pushSuscribir(reg) {
   return sub;
 }
 
+function swListo() {
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('el service worker no respondió; cierra y abre la app')), 10000)),
+  ]);
+}
+
 async function pushInit() {
   const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const instalada = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
@@ -407,7 +414,7 @@ async function pushInit() {
     return;
   }
   try {
-    await pushSuscribir(await navigator.serviceWorker.ready);
+    await pushSuscribir(await swListo());
     pushUI('Activas en este teléfono: L-V 8:00–5:30 pm, sáb 8:00–3:00 pm.', false, true);
   } catch (e) {
     pushUI('No se pudieron activar (' + e.message + '). Revisa la conexión y reintenta.', true, false);
@@ -419,7 +426,7 @@ async function pushActivar() {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { pushInit(); return; }
     pushUI('Activando…', false, false);
-    await pushSuscribir(await navigator.serviceWorker.ready);
+    await pushSuscribir(await swListo());
     pushUI('Activas en este teléfono: L-V 8:00–5:30 pm, sáb 8:00–3:00 pm.', false, true);
     toast('🔔 Notificaciones activadas');
   } catch (e) {
@@ -429,7 +436,7 @@ async function pushActivar() {
 
 async function pushPrueba() {
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swListo();
     const sub = await reg.pushManager.getSubscription();
     if (!sub) { pushInit(); return; }
     await apiFetch('/push/test', { method: 'POST', body: { endpoint: sub.endpoint } });
@@ -1114,6 +1121,7 @@ document.getElementById('count-qty').addEventListener('keydown', (e) => {
     updateHdr();
     goTo('scr-menu');
     loadSummary();
+    pushIniciado = true; pushInit();
     pingWorker();
     flushQueue();
   } else {
