@@ -5,7 +5,7 @@
                Network-only para el Worker (API de Odoo/Telegram)
    ============================================================ */
 
-const CACHE = 'gonder-almacen-sucursal2-v7';
+const CACHE = 'gonder-almacen-sucursal2-v8';
 const ASSETS = [
   './index.html',
   './manifest.json',
@@ -78,6 +78,7 @@ self.addEventListener('fetch', evt => {
 self.addEventListener('push', evt => {
   let d = {};
   try { d = evt.data ? evt.data.json() : {}; } catch (_e) { d = { body: evt.data && evt.data.text() }; }
+  if (typeof d.badge === 'number' && self.navigator.setAppBadge) self.navigator.setAppBadge(d.badge).catch(() => {});
   evt.waitUntil(self.registration.showNotification(d.title || 'GONDER Almacén', {
     body: d.body || 'Hay trabajo nuevo en el almacén.',
     icon: './icons/icon-192.png',

@@ -543,6 +543,8 @@ async function loadSummary() {
     const pend = s.conteo ? s.conteo.pendientes : 0;
     cnt.textContent = pend ? `${pend} producto(s) por contar` : 'Sin productos pendientes';
     cnt.className = pend ? 'mod-meta alert' : 'mod-meta';
+    /* Número rojo sobre el ícono: recepciones + entregas + listas de conteo abiertas (0 lo borra). */
+    if (navigator.setAppBadge) navigator.setAppBadge(s.recepciones + s.entregas + (s.conteo ? s.conteo.listas : 0)).catch(() => {});
   } catch (e) {
     rec.textContent = 'Mercancía que llega';
     ent.textContent = 'Pedidos por despachar';
